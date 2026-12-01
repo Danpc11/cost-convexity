@@ -74,8 +74,14 @@ When the runs finish (or at any point, with whatever has finished):
 bash scripts/cluster/postprocess.sh
 ```
 
-`postprocess.sh` regenerates Tables III, V, VI and the controls, then the figures
-into `figures/` and the supplemental tables into `supplement/sm_tables.tex`.
+`postprocess.sh` regenerates Tables III, V, VI (best of three seeds) and the
+controls, merges the E1s seeds into E1 (`scripts/merge_seeds.py`: at n = 64, 128
+and 256 each exponent keeps the best state over seeds 7, 101 and 2029; the
+single-seed sweeps stay in `results/_single_seed/`), then writes the figures into
+`figures/` and the supplemental tables into `supplement/sm_tables.tex`.
+
+`results/` holds the full cluster run behind the revised manuscript (E1–E6, E1s,
+controls and tables), as used for the figures and tables of the resubmission.
 
 `results_local_2026-11-25/` holds the smaller runs behind the first revised draft
 (complete graph to n = 64, lattices and random graphs to n = 64, loads to n = 32,
@@ -103,4 +109,4 @@ Two statements are certified:
 
 ## License and citation
 
-MIT (see `LICENSE`). Please cite the article and the archived release (`CITATION.cff`).
+MIT (see `LICENSE`). Please cite the article and release v2.0.0 (`CITATION.cff`).

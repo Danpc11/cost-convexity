@@ -71,7 +71,7 @@ if len(s):
           "continuation only; bound: certified $\\min_k\\alpha_k(n)$ with minimizing degree $k$. "
           "Active, $\\beta$, $\\bar k$: looped state one grid step above $\\alpha^{*}$. Last column: "
           "largest relative excess in $\\overline R$ of the best unstructured looped state without "
-          "continuation over the revised state, over the looped part of the sweep.",
+          "continuation over the revised state, over the looped part of the sweep. At $n=64$, $128$ and $256$ each entry is the best state over three random seeds.",
           ["$n$", "$\\alpha^{*}$", "$\\alpha^{*}_{\\rm unstr}$", "bound", "$k$", "Active", "$\\beta$",
            "$\\bar k$", "excess (\\%)"], rows, star=True)
 
@@ -94,7 +94,7 @@ if B.exists():
                                  for k in (3, 4, 5, 6, 7, 8)] + ["1"])
     table("tab:S3", "Certified upper bounds $\\alpha_k(n)$, Eq.~(17) of the main text, from "
           "low-resistance $k$-regular graphs (conductances optimized on the fixed support up to "
-          "$n=128$, uniform beyond), with the star--complete crossing $\\alpha_c(n)$. The last row "
+          "$n=256$, uniform beyond), with the star--complete crossing $\\alpha_c(n)$. The last row "
           "is Eq.~(18).",
           ["$n$", "$k=3$", "$4$", "$5$", "$6$", "$7$", "$8$", "$\\alpha_c$"], rows, star=True)
 

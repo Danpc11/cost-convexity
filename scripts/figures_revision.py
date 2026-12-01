@@ -232,11 +232,24 @@ def phase_panel(e):
                      shading="flat", rasterized=True)
     src = "E6" if any((RES / "E6").glob("*.tsv")) else "E5"
     files = sorted((RES / src).glob("complete-*__iso.tsv"))
-    if files:
+    if files and P.exists():
         d = pd.concat([pd.read_csv(f, sep="\t") for f in files])
-        k = np.where(d.cycle_rank == 0, 1, 2 * d.active / d.n)
-        e.scatter(d.alpha, d.n, c=k, cmap=cmap, norm=norm, s=9, edgecolors="0.15",
-                  linewidths=0.4, zorder=3)
+        d["k"] = np.where(d.cycle_rank == 0, 1, 2 * d.active / d.n)
+        pr = p.assign(key=lambda x: list(zip(x.n, x.alpha.round(4)))).set_index("key").k
+        d["kp"] = [pr.get((n, round(a, 4)), np.nan) for n, a in zip(d.n, d.alpha)]
+        d = d[d.kp.notna()]
+        same = np.digitize(d.k, levels) == np.digitize(d.kp, levels)
+        # every sampled point as a small dot; points whose degree class differs
+        # from the prediction as larger symbols coloured by the degree found
+        e.scatter(d.alpha, d.n, s=1.5, c="0.25", zorder=3, linewidths=0)
+        dd = d[~same]
+        e.scatter(dd.alpha, dd.n, c=dd.k, cmap=cmap, norm=norm, s=16, edgecolors="0.1",
+                  linewidths=0.5, zorder=4)
+        lo = d.alpha <= 0.8
+        stats = dict(points=int(len(d)), agree=float(same.mean()),
+                     agree_le_080=float(same[lo].mean()), points_le_080=int(lo.sum()))
+        (OUT / "fig2d_agreement.json").write_text(json.dumps(stats))
+        print("phase-diagram agreement", stats)
     e.set(yscale="log", xlabel=r"cost exponent $\alpha$", ylabel=r"$n$", xlim=(0.5, 0.99))
     yt = [8, 16, 32, 64, 128, 256, 512]
     e.set_yticks(yt)
@@ -297,8 +310,8 @@ def fig4():
     ax[1].set(xscale="log", xlabel=r"$n$", ylabel=r"active edges $/(n-1)$")
     ax[2].set(xscale="log", xlabel=r"$n$", ylabel=r"cycle rank $\beta/n$")
     for i, x in enumerate(ax):
-        x.set_xticks([t for t in (8, 16, 32, 64, 128) if t <= nmax])
-        x.set_xticklabels([str(t) for t in (8, 16, 32, 64, 128) if t <= nmax])
+        x.set_xticks([t for t in (8, 16, 32, 64, 128, 256) if t <= nmax])
+        x.set_xticklabels([str(t) for t in (8, 16, 32, 64, 128, 256) if t <= nmax])
         x.minorticks_off()
         pa._panel_tag(x, "abc"[i])
     fig.tight_layout()
@@ -329,40 +342,52 @@ def fig5_6():
 
 # ------------------------------------------------------------------ Fig. 8
 def fig8():
-    s2 = summaries("E2")
-    s1 = summaries("E1")
-    s3 = summaries("E3")
+    """(a) collapse exponent against n by candidate topology (mean over seeds,
+    bars min-max), all-pairs load, plus Corson's load on the square lattice;
+    (b) alpha* against the isotropic fraction lambda of the load."""
+    s1, s2, s3 = summaries("E1"), summaries("E2"), summaries("E3")
     if not len(s2):
         return
     pa.paper_style()
-    fig, ax = plt.subplots(1, 2, figsize=(DOUBLE, 2.5))
+    fig, ax = plt.subplots(1, 2, figsize=(DOUBLE, 3.55))
     a = ax[0]
     s1 = s1[s1.alpha_star.notna()].sort_values("n")
-    a.plot(s1.n, s1.alpha_star, "-o", color=BLUE, ms=3, mfc="white", label="complete")
+    a.plot(s1.n, s1.alpha_star, "-o", color=BLUE, ms=3, mfc="white", lw=1.1, label="complete")
     s2 = s2.copy()
     s2["fam"] = s2.graph.str.split(":").str[0]
-    s2.loc[s2.fam.isin(["rrg", "er", "ba"]), "fam"] = s2.graph.str.split(":").str[:2].str.join(":")
-    names = {"square": "square lattice", "triangular": "triangular lattice", "rrg:4": "random 4-regular",
-             "rrg:8": "random 8-regular", "er:8": "Erdős–Rényi, $c=8$", "ba:3": "Barabási–Albert",
-             "rgg": "random geometric"}
-    marks = ["s", "^", "D", "v", "P", "X", "*"]
-    for k, (fam, g) in enumerate(sorted(s2.groupby("fam"), key=lambda x: x[0])):
-        g = g[g.alpha_star.notna()].sort_values("n")
-        if len(g):
-            a.plot(g.n, g.alpha_star, marker=marks[k % 7], ls="--", lw=0.8, ms=3, mfc="white",
-                   color=pa.CYCLE[(k + 1) % 4], label=names.get(fam, fam))
+    rnd = s2.fam.isin(["rrg", "er", "ba"])
+    s2.loc[rnd, "fam"] = s2.graph[rnd].str.split(":").str[:2].str.join(":")
+    names = {"square": "square lattice", "triangular": "triangular lattice",
+             "rrg:4": "random 4-regular", "rrg:8": "random 8-regular", "er:8": "Erdős–Rényi",
+             "ba:3": "Barabási–Albert", "rgg": "random geometric"}
+    order = ["ba:3", "er:8", "rrg:8", "rgg", "rrg:4", "triangular", "square"]
+    cols = [ORANGE, GREEN, PURPLE, pa.YELLOW, pa.SKY, "0.45", "0.15"]
+    marks = ["s", "^", "D", "v", "P", "X", "o"]
+    for k, fam in enumerate(order):
+        g = s2[s2.fam == fam]
+        if not len(g):
+            continue
+        st = g.groupby("n").alpha_star.agg(["mean", "min", "max", "count"]).dropna()
+        a.errorbar(st.index, st["mean"], yerr=[st["mean"] - st["min"], st["max"] - st["mean"]],
+                   fmt=marks[k] + "--", ms=3, mfc="white", lw=0.8, elinewidth=0.6, capsize=1.2,
+                   color=cols[k], label=names[fam])
+        ub = g[g.alpha_star.isna() & g.get("alpha_star_upper_bound", pd.Series(dtype=float)).notna()]
+        if len(ub):
+            a.plot(ub.n, ub.alpha_star_upper_bound, "v", ms=4, color=cols[k], mfc=cols[k],
+                   label=f"{names[fam]}: no tree down to 0.08")
     if len(s3):
         cs = s3[(s3.load == "corson:1") & s3.graph.str.startswith("square")]
         cs = cs[cs.alpha_star.notna()].sort_values("n")
         if len(cs):
-            a.plot(cs.n, cs.alpha_star, marker="s", ls="-", lw=0.8, ms=3, mfc="0.3",
-                   color="0.3", label="square lattice, Corson load")
-    a.set(xscale="log", xlabel=r"$n$", ylabel=r"collapse exponent $\alpha^{*}$", ylim=(0, 0.8))
-    nt = [t for t in (8, 16, 32, 64, 128, 256) if t <= max(s1.n.max(), s2.n.max())]
+            a.plot(cs.n, cs.alpha_star, "-s", color="0.15", ms=3, mfc="0.15", lw=1.1,
+                   label=r"square lattice, Corson load ($\sigma=1$)")
+    a.set(xscale="log", xlabel=r"$n$", ylabel=r"collapse exponent $\alpha^{*}$", ylim=(0, 0.78))
+    nt = [t for t in (8, 16, 32, 64, 128, 256, 512) if t <= max(s1.n.max(), s2.n.max())]
     a.set_xticks(nt)
     a.set_xticklabels([str(t) for t in nt])
     a.minorticks_off()
-    a.legend(loc="lower left", fontsize=6, ncol=2)
+    a.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), fontsize=5.8, ncol=2,
+             handlelength=2.2, frameon=False)
     pa._panel_tag(a, "a")
 
     b = ax[1]
@@ -370,26 +395,28 @@ def fig8():
         s3 = s3.copy()
         s3["lam"] = s3.load.str.extract(r"mix:([0-9.]+)").astype(float)
         s3["fam"] = s3.graph.str.split(":").str[0]
-        iso = pd.concat([s1.assign(fam="complete"), s2[s2.fam == "square"]])
-        iso = iso.assign(lam=1.0)
-        allp = pd.concat([s3, iso], ignore_index=True)
-        top = 1.02
-        allp["a"] = allp.alpha_star
-        if "all_trees" in allp:
-            allp.loc[allp.all_trees.fillna(False).astype(bool), "a"] = top
-        k = 0
-        for (fam, n), g in allp.groupby(["fam", "n"]):
-            g = g[g.lam.notna() & g.a.notna()].sort_values("lam")
-            if len(g) < 2:
-                continue
-            b.plot(g.lam, g.a, marker=pa.MARKERS[k % 4],
-                   ls="-" if fam == "complete" else "--", lw=0.8, ms=3.4, mfc="white",
-                   color=pa.CYCLE[k % 4], label=f"{fam}, $n={n}$")
-            k += 1
-
+        iso = pd.concat([s1.assign(fam="complete"),
+                         s2[s2.fam == "square"].assign(fam="square")]).assign(lam=1.0)
+        allp = pd.concat([s3[s3.lam.notna()], iso], ignore_index=True)
+        allp = allp[allp.alpha_star.notna()]
+        cmap = plt.get_cmap("Blues")
+        nk = sorted(allp[allp.fam == "complete"].n.unique())
+        nk = [n for n in nk if len(allp[(allp.fam == "complete") & (allp.n == n) & (allp.lam < 1)])]
+        for k, n in enumerate(nk):
+            g = allp[(allp.fam == "complete") & (allp.n == n)].sort_values("lam")
+            b.plot(g.lam, g.alpha_star, "-o", ms=3, mfc="white", lw=1.0,
+                   color=cmap(0.35 + 0.65 * k / max(1, len(nk) - 1)), label=f"complete, $n={n}$")
+        ns = [n for n in sorted(allp[allp.fam == "square"].n.unique())
+              if len(allp[(allp.fam == "square") & (allp.n == n) & (allp.lam < 1)])]
+        greys = plt.get_cmap("Greys")
+        for k, n in enumerate(ns):
+            g = allp[(allp.fam == "square") & (allp.n == n)].sort_values("lam")
+            b.plot(g.lam, g.alpha_star, "--s", ms=3, mfc="white", lw=0.9,
+                   color=greys(0.45 + 0.55 * k / max(1, len(ns) - 1)), label=f"square, $n={n}$")
         b.set(xlabel=r"isotropic fraction $\lambda$ of the load",
-              ylabel=r"collapse exponent $\alpha^{*}$", ylim=(0.5, 0.82))
-        b.legend(loc="lower left", fontsize=6, ncol=2)
+              ylabel=r"collapse exponent $\alpha^{*}$", ylim=(0, 0.82))
+        b.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), fontsize=5.8, ncol=2,
+                 frameon=False)
     pa._panel_tag(b, "b")
     fig.tight_layout()
     save(fig, "fig8_control.png")

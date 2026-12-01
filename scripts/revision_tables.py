@@ -29,8 +29,35 @@ from costconvexity import core, starts, ansatz  # noqa: E402
 NEW = ("reg", "sub", "bfs")
 
 
-def ladder(problems, n_random, seed, workers=1, max_passes=6):
-    """problems: list of (key, Problem) in the order the ladder is walked."""
+def ladder(problems, n_random, seed, workers=1, max_passes=6, seeds=None):
+    """problems: list of (key, Problem) in the order the ladder is walked.
+
+    With `seeds`, the ladder is repeated for each seed and the best state at
+    every exponent is kept, followed by a final round of passes; on these small
+    nonconvex problems a single start set can miss a nearby better basin.
+    """
+    if seeds:
+        runs = [ladder(problems, n_random, sd, workers, max_passes) for sd in seeds]
+        best = {k: min((r[k] for r in runs), key=lambda x: x["best"]) for k, _ in problems}
+        probs = dict(problems)
+        keys = [k for k, _ in problems]
+        for pass_no in range(max_passes):
+            order = keys[::-1] if pass_no % 2 == 0 else keys
+            changed = 0
+            carry = best[order[0]]["p"]
+            for k in order[1:]:
+                r = core.multistart(probs[k], [carry], ["pass"])
+                if r["best"] < best[k]["best"] * (1 - 1e-10):
+                    for f in ("F_v1", "frac_at_best_v1", "spread_v1", "frac_at_best", "spread_rel",
+                              "n_starts"):
+                        r[f] = best[k][f]
+                    r["winner"] = "pass"
+                    best[k] = r
+                    changed += 1
+                carry = best[k]["p"]
+            if changed == 0:
+                break
+        return best
     out = {}
     carry = None
     for key, prob in problems:
@@ -109,7 +136,7 @@ def table_spatial(out):
     n = len(G)
     cases = sorted(pa.SPATIAL_CASES, key=lambda c: -c[0])
     probs = [((a, lex), core.Problem(n, edges, a, lengths ** lex)) for a, lex, _ in cases]
-    res_c = ladder([p for p in probs if p[0][0] < 1], n_random=60, seed=41)
+    res_c = ladder([p for p in probs if p[0][0] < 1], n_random=60, seed=41, seeds=(41, 42, 43))
     res_v = ladder([p for p in probs if p[0][0] >= 1], n_random=12, seed=41)
     res = {**res_c, **res_v}
     rows = []
@@ -142,7 +169,8 @@ def table_loading(out):
     hops = dict(nx.all_pairs_shortest_path_length(G))
     s, t = max(((a, b) for a in range(n) for b in range(a + 1, n)), key=lambda p: hops[p[0]][p[1]])
     alphas = (0.97, 0.90, 0.75, 0.65, 0.55, 0.45)
-    res = ladder([(a, core.Problem(n, edges, a)) for a in alphas], n_random=60, seed=3)
+    res = ladder([(a, core.Problem(n, edges, a)) for a in alphas], n_random=60, seed=3,
+                 seeds=(3, 4, 5))
     rows = []
     for a in sorted(alphas):
         r = res[a]

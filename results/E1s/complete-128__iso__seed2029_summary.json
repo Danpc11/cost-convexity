@@ -1,0 +1,20 @@
+{
+ "alpha_star": 0.675,
+ "bracketed": true,
+ "alpha_first_looped": 0.68,
+ "active_above": 256,
+ "beta_above": 129,
+ "mean_degree_above": 4.0,
+ "winner_above": "reg4",
+ "reentrant_loops_below": false,
+ "tree_steps_below": 5,
+ "graph": "complete:128",
+ "load": "iso",
+ "n": 128,
+ "m": 8128,
+ "step": 0.005,
+ "n_random": 24,
+ "seed": 2029,
+ "looped": true,
+ "upward": true
+}
